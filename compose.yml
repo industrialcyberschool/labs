@@ -1,0 +1,197 @@
+# GENERATED from the contained CybICS profile of the course (CybICS v1.2.8, MIT; see NOTICE). Do not edit.
+# Start the lab with ./lab up (see README.md).
+services:
+  attack-shell:
+    image: mniedermaier1337/cybics-attack-shell@sha256:6cb23643a394c39b2dbd45b4419f2595a16426c3eba34467f13489f9837d0a1f
+    hostname: attack-machine
+    restart: always
+    init: true
+    cap_add:
+    - NET_ADMIN
+    - NET_RAW
+    sysctls:
+    - net.ipv4.ip_forward=1
+    - net.ipv4.conf.all.send_redirects=0
+    networks:
+      virt-cybics:
+        ipv4_address: 172.18.0.100
+    labels:
+      ics.lab: learner
+  attack-machine:
+    image: mniedermaier1337/cybics-attack-machine@sha256:172de57583c9446c701a9e92f050fb73639328cc03e1fd8e4c557675ca67c57c
+    restart: always
+    stdin_open: true
+    tty: true
+    cap_add:
+    - NET_ADMIN
+    - NET_RAW
+    network_mode: service:attack-shell
+    depends_on:
+    - attack-shell
+    - openplc
+    - fuxa
+    - hwio
+    profiles:
+    - attack
+    - full
+    labels:
+      ics.lab: learner
+  openplc:
+    image: mniedermaier1337/cybicsopenplc@sha256:450c9da01208ec0ac90865548ef191bc5de52cfd555bfb39fd77e18455200b10
+    restart: always
+    networks:
+      virt-cybics:
+        ipv4_address: 172.18.0.3
+    cap_add:
+    - NET_ADMIN
+    labels:
+      ics.lab: learner
+  opcua:
+    cap_add:
+    - NET_ADMIN
+    image: mniedermaier1337/cybicsopcua@sha256:fc1de2ee338644fdab43053c4cb4b0280cbf6837c1bfcbd93c7e4fc64bd0245c
+    restart: always
+    depends_on:
+    - openplc
+    networks:
+      virt-cybics:
+        ipv4_address: 172.18.0.5
+    labels:
+      ics.lab: learner
+  s7com:
+    image: mniedermaier1337/cybicss7com@sha256:e14a085992f8215aa66a0d711261030c521da867b3b40458ae274e5bd019008f
+    restart: always
+    depends_on:
+    - openplc
+    networks:
+      virt-cybics:
+        ipv4_address: 172.18.0.6
+    labels:
+      ics.lab: learner
+  fuxa:
+    image: mniedermaier1337/cybicsfuxa@sha256:6a50dd18d585ecef0355bc6f6a57539abf5e63fc945e6e492a584d7c1d37b7ef
+    restart: always
+    depends_on:
+    - openplc
+    networks:
+      virt-cybics:
+        ipv4_address: 172.18.0.4
+    labels:
+      ics.lab: learner
+  hwio:
+    image: mniedermaier1337/cybicshwio@sha256:7d26bd7425d83a91a2589e2e6e63bf000099f03dc2612bb5ae7cf91a9dd253a7
+    restart: always
+    depends_on:
+    - openplc
+    networks:
+      virt-cybics:
+        ipv4_address: 172.18.0.2
+    labels:
+      ics.lab: learner
+  landing:
+    image: mniedermaier1337/landing@sha256:33ab29486ced8c0d213b4448de5554fe6a9a9d864a7ca9dbfc8430b2b910d9b7
+    restart: always
+    cap_add:
+    - NET_ADMIN
+    - NET_RAW
+    volumes:
+    - landing_data:/CybICS/data
+    environment:
+    - CYBICS_PLATFORM=virtual
+    - CYBICS_MODE=${CYBICS_MODE:-}
+    depends_on:
+    - openplc
+    networks:
+      virt-cybics:
+        ipv4_address: 172.18.0.20
+    labels:
+      ics.lab: learner
+  engineeringws:
+    image: mniedermaier1337/cybics-engineeringws@sha256:e5868a7ed9eb0db1e0e50a30e460a0989f9a2e56bb1be27aea0a159cb9eb9b54
+    restart: always
+    depends_on:
+    - openplc
+    networks:
+      virt-cybics:
+        ipv4_address: 172.18.0.10
+    profiles:
+    - engineering
+    - full
+    labels:
+      ics.lab: learner
+  ids:
+    image: mniedermaier1337/cybics-ids@sha256:783d6c7e453a0871d8729efb397dcaed358576611c349e3eb3ae615cce8bfb14
+    restart: always
+    cap_add:
+    - NET_ADMIN
+    - NET_RAW
+    depends_on:
+    - openplc
+    networks:
+      virt-cybics:
+        ipv4_address: 172.18.0.21
+    labels:
+      ics.lab: learner
+  ui:
+    image: nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
+    restart: always
+    read_only: true
+    tmpfs:
+    - /var/cache/nginx
+    - /var/run
+    - /tmp
+    cap_drop:
+    - ALL
+    cap_add:
+    - CHOWN
+    - SETUID
+    - SETGID
+    security_opt:
+    - no-new-privileges:true
+    dns:
+    - 127.0.0.1
+    volumes:
+    - ./.run/proxy.conf:/etc/nginx/nginx.conf:ro
+    networks:
+      virt-cybics:
+        ipv4_address: 172.18.0.250
+      ui-net:
+        ipv4_address: 172.19.250.2
+    labels:
+      ics.lab: learner
+    ports:
+    - 127.0.0.1:${LAB_PORT_LANDING:-8082}:10000
+    - 127.0.0.1:${LAB_PORT_PLANT:-8090}:10001
+    - 127.0.0.1:${LAB_PORT_HMI:-1881}:10002
+    - 127.0.0.1:${LAB_PORT_OPENPLC:-8080}:10003
+    - 127.0.0.1:${LAB_PORT_IDS:-8443}:10004
+    - 127.0.0.1:${LAB_PORT_TERMINAL:-7681}:10005
+    - 127.0.0.1:${LAB_PORT_KALI:-6081}:10006
+    - 127.0.0.1:${LAB_PORT_EWS:-6080}:10007
+volumes:
+  landing_data: null
+networks:
+  virt-cybics:
+    driver: bridge
+    ipam:
+      driver: default
+      config:
+      - subnet: 172.18.0.0/24
+        gateway: 172.18.0.1
+    internal: true
+    labels:
+      ics.lab: learner
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.inhibit_ipv4: 'true'
+  ui-net:
+    driver: bridge
+    labels:
+      ics.lab: learner
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: 'false'
+    ipam:
+      config:
+      - subnet: 172.19.250.0/24
+name: ics-lab

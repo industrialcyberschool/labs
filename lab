@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Industrial Cyber School lab launcher (learners). Runs on Linux, macOS and Windows (WSL2) with Docker.
+#   ./lab up [full]          start the plant (full: also the Kali desktop and the engineering workstation)
+#   ./lab status             containers, memory and the web addresses
+#   ./lab check              is the lab healthy and contained?
+#   ./lab check <episode>    the lab check of an episode, e.g. ./lab check M01-E05
+#   ./lab reset              back to the start state (removes the lab's saved data)
+#   ./lab down               stop the lab
+# The plant is CybICS (https://github.com/CybICS-lab/CybICS, MIT), pinned by image digest. Its web pages are
+# published on 127.0.0.1 only, and the lab has no route to the internet or your network (README.md).
+set -eu
+HERE="$(cd "$(dirname "$0")" && pwd)"
+PROJ="${ICS_PROJECT:-ics-lab}"
+FILE="${ICS_COMPOSE:-$HERE/compose.yml}"
+PRE="${ICS_PREFIX:-172.18.0}"   # tests move the lab to other addresses
+C() { docker compose -p "$PROJ" -f "$FILE" "$@"; }
+say() { printf '%s\n' "$*"; }
+die() { printf 'lab: %s\n' "$*" >&2; exit 2; }
+
+preflight() {
+  command -v docker >/dev/null 2>&1 || die "Docker is not installed. Install Docker Desktop or Docker Engine first (README.md)."
+  docker info >/dev/null 2>&1 || die "Docker is not running. Start Docker Desktop (or the Docker service) and try again."
+  docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is missing (the 'docker compose' command)."
+  # before Engine 28, other hosts on the local network could reach ports published on 127.0.0.1
+  local v; v=$(docker version -f '{{.Server.Version}}' 2>/dev/null || echo 0)
+  [ "${v%%.*}" -ge 28 ] 2>/dev/null || die "Docker Engine $v is too old: the lab needs version 28 or newer. Update Docker and try again."
+  # an upstream CybICS stack (./cybics.sh) uses the same lab addresses
+  local other
+  other=$(docker network ls --format '{{.Name}}' | while read -r n; do
+    [ "$n" = "${PROJ}_virt-cybics" ] && continue
+    case " $(docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' "$n" 2>/dev/null)" in *" $PRE.0/24 "*) echo "$n" ;; esac
+  done) || true
+  [ -z "$other" ] || die "another network already uses the lab addresses ${PRE}.0/24 ($other). If you run CybICS on its own (./cybics.sh), stop it first with ./cybics.sh stop."
+}
+
+urls() {
+  local full="$1"
+  say "The lab is up. Open these on this computer (they are not reachable from your network):"
+  say "  HMI (FUXA)                      http://127.0.0.1:${LAB_PORT_HMI:-1881}"
+  say "  Plant view                      http://127.0.0.1:${LAB_PORT_PLANT:-8090}"
+  say "  OpenPLC                         http://127.0.0.1:${LAB_PORT_OPENPLC:-8080}"
+  say "  Landing page, Theory Path, CTF  http://127.0.0.1:${LAB_PORT_LANDING:-8082}"
+  say "  Attacker terminal               http://127.0.0.1:${LAB_PORT_TERMINAL:-7681}"
+  say "  IDS                             http://127.0.0.1:${LAB_PORT_IDS:-8443}"
+  if [ "$full" = full ]; then
+    say "  Kali desktop                    http://127.0.0.1:${LAB_PORT_KALI:-6081}/vnc.html"
+    say "  Engineering workstation         http://127.0.0.1:${LAB_PORT_EWS:-6080}/vnc.html"
+  fi
+}
+
+# the proxy config carries the host ports (its Host and Origin checks need them), so it is written at every start
+write_proxy() {
+  mkdir -p "$HERE/.run"
+  sed -e "s/@PORT_LANDING@/${LAB_PORT_LANDING:-8082}/g" -e "s/@PORT_PLANT@/${LAB_PORT_PLANT:-8090}/g" \
+      -e "s/@PORT_HMI@/${LAB_PORT_HMI:-1881}/g" -e "s/@PORT_OPENPLC@/${LAB_PORT_OPENPLC:-8080}/g" \
+      -e "s/@PORT_IDS@/${LAB_PORT_IDS:-8443}/g" -e "s/@PORT_TERMINAL@/${LAB_PORT_TERMINAL:-7681}/g" \
+      -e "s/@PORT_KALI@/${LAB_PORT_KALI:-6081}/g" -e "s/@PORT_EWS@/${LAB_PORT_EWS:-6080}/g" \
+      "$HERE/proxy.conf.in" > "$HERE/.run/proxy.conf"
+}
+contained() { bash "$HERE/checks/containment.sh" || { say "The lab is running but did NOT pass the containment check. Run ./lab down, and do not use it until the check passes."; exit 1; }; }
+
+running_full() { [ -n "$(docker ps -q --filter label=com.docker.compose.project="$PROJ" --filter label=com.docker.compose.service=engineeringws)" ] && echo full || echo base; }
+
+cmd="${1:-}"
+case "$cmd" in
+  up)
+    preflight
+    prof=(); [ "${2:-}" = full ] && prof=(--profile full)
+    say "Starting the lab. The first start downloads about 4 GB and can take several minutes."
+    write_proxy
+    C ${prof[@]+"${prof[@]}"} up -d --wait --wait-timeout 600
+    contained
+    urls "${2:-base}" ;;
+  status)
+    C ps --format 'table {{.Service}}\t{{.State}}\t{{.Status}}'
+    ids=$(docker ps -q --filter label=com.docker.compose.project="$PROJ")
+    if [ -n "$ids" ]; then docker stats --no-stream --format '{{.Name}}\t{{.MemUsage}}' $ids; urls "$(running_full)"; else say "The lab is not running. Start it with ./lab up"; fi ;;
+  check)
+    ep="${2:-}"
+    contained
+    [ -z "$ep" ] && exit 0
+    case "$ep" in *[!A-Za-z0-9-]*) die "unknown episode ID: $ep" ;; esac
+    [ -f "$HERE/checks/$ep.sh" ] || die "no lab check for $ep (episode IDs look like M01-E05)"
+    ICS_PROJECT="$PROJ" bash "$HERE/checks/$ep.sh" ;;
+  reset)
+    full=$(running_full); prof=(); [ "$full" = full ] && prof=(--profile full)
+    preflight; write_proxy
+    C --profile full down -v
+    C ${prof[@]+"${prof[@]}"} up -d --wait --wait-timeout 600
+    contained; urls "$full" ;;
+  down) C --profile full down ;;
+  *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac
