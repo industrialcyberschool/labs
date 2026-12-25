@@ -49,6 +49,23 @@ for id in $ids; do
   [ "$(docker inspect -f '{{len .HostConfig.Devices}}' "$id")" = 0 ] || bad "$name has host devices"
   case "$(docker inspect -f '{{.HostConfig.CapAdd}}' "$id")" in *SYS_ADMIN*|*ALL*) bad "$name has SYS_ADMIN or all capabilities" ;; esac
   docker inspect -f '{{range .Mounts}}{{.Source}} {{end}}' "$id" | grep -q docker.sock && bad "$name mounts the Docker socket"
+  # bind mounts from this computer: only the proxy's config and the course scripts, both read only (M00-E07/E08)
+  binds=$(docker inspect -f '{{range .Mounts}}{{if eq .Type "bind"}}{{.Destination}}={{.RW}} {{end}}{{end}}' "$id")
+  case "$svc" in
+    ui) want="/etc/nginx/nginx.conf=false " ;;
+    attack-shell) want="/course/tools=false " ;;
+    *) want="" ;;
+  esac
+  [ "$binds" = "$want" ] || bad "$name has bind mounts from this computer other than expected: ${binds:-none}"
+  if [ "$svc" = attack-shell ]; then
+    src=$(docker inspect -f '{{range .Mounts}}{{if eq .Type "bind"}}{{.Source}}{{end}}{{end}}' "$id")
+    tools="$(cd "$(dirname "$0")/.." && pwd)/tools"
+    if [ "$src" != "$tools" ]; then   # another copy of this launcher (e.g. a recording box) started the lab: compare the files
+      here=$(cd "$tools" && ls | sort | xargs cat | sha256sum)
+      there=$(docker exec "$id" sh -c 'cd /course/tools && ls | sort | xargs cat | sha256sum' 2>/dev/null)
+      [ -n "$there" ] && [ "$here" = "$there" ] || bad "the attacker container mounts $src, not the lab's tools folder"
+    fi
+  fi
   pub=$(docker inspect -f '{{range $p, $b := .NetworkSettings.Ports}}{{range $b}}[{{.HostIp}}] {{end}}{{end}}' "$id")
   if [ "$svc" = ui ]; then
     [ -n "$pub" ] || bad "the web proxy publishes no ports"

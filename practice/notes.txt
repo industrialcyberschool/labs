@@ -1,0 +1,3 @@
+# Your lab notes (toolbox module). Edit this file with: nano practice/notes.txt
+# The lab check for the shell episode looks for one line here, in the form name=value.
+

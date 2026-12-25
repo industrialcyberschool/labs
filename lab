@@ -57,7 +57,12 @@ write_proxy() {
       -e "s/@PORT_KALI@/${LAB_PORT_KALI:-6081}/g" -e "s/@PORT_EWS@/${LAB_PORT_EWS:-6080}/g" \
       "$HERE/proxy.conf.in" > "$HERE/.run/proxy.conf"
 }
-contained() { bash "$HERE/checks/containment.sh" || { say "The lab is running but did NOT pass the containment check. Run ./lab down, and do not use it until the check passes."; exit 1; }; }
+contained() {   # containment.sh exits 2 when the lab is not running (it has said so), 1 when a check failed
+  local rc=0; bash "$HERE/checks/containment.sh" || rc=$?
+  [ "$rc" -eq 0 ] && return 0
+  [ "$rc" -eq 2 ] && exit 1
+  say "The lab is running but did NOT pass the containment check. Run ./lab down, and do not use it until the check passes."; exit 1
+}
 
 running_full() { [ -n "$(docker ps -q --filter label=com.docker.compose.project="$PROJ" --filter label=com.docker.compose.service=engineeringws)" ] && echo full || echo base; }
 
@@ -72,11 +77,13 @@ case "$cmd" in
     contained
     urls "${2:-base}" ;;
   status)
+    docker info >/dev/null 2>&1 || die "Docker is not running. Start Docker Desktop (or the Docker service) and try again."
     C ps --format 'table {{.Service}}\t{{.State}}\t{{.Status}}'
     ids=$(docker ps -q --filter label=com.docker.compose.project="$PROJ")
     if [ -n "$ids" ]; then docker stats --no-stream --format '{{.Name}}\t{{.MemUsage}}' $ids; urls "$(running_full)"; else say "The lab is not running. Start it with ./lab up"; fi ;;
   check)
     ep="${2:-}"
+    docker info >/dev/null 2>&1 || die "Docker is not running. Start Docker Desktop (or the Docker service) and try again."
     contained
     [ -z "$ep" ] && exit 0
     case "$ep" in *[!A-Za-z0-9-]*) die "unknown episode ID: $ep" ;; esac
