@@ -94,7 +94,7 @@ if [ -n "$sh_id" ]; then
       fi; true' 2>/dev/null)
     [ -z "$reach" ] && ok "from the lab: no internet, no public DNS, not this computer, not the web proxy" || bad "the lab reaches: $reach"
   else
-    bad "the probe in the attacker container does not work (it cannot even reach the PLC)"
+    bad "the probe in the attacker container does not work (it cannot even reach the PLC). If you stopped the PLC on the OpenPLC dashboard, press Start PLC and run the check again"
   fi
 fi
 if [ -n "$ui_id" ]; then

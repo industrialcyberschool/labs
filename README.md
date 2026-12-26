@@ -20,6 +20,7 @@ compressor, a high-pressure tank, a PLC and an HMI. It runs in Docker on your ow
 ./lab check              # is the lab healthy and contained?
 ./lab check M01-E05      # the lab check of an episode; it prints the flag when you got it right
 ./lab status             # containers, memory and the web addresses
+./lab plc-backup plc-original.st   # copy the program the course PLC runs into a file, and print its SHA-256
 ./lab reset              # back to the start state (deletes what the lab saved)
 ./lab down               # stop the lab
 ./lab up full            # also start the Kali desktop and the engineering workstation (about 14 GB more)
@@ -27,6 +28,17 @@ compressor, a high-pressure tank, a PLC and an HMI. It runs in Docker on your ow
 
 When the lab is up, `./lab up` prints the addresses. The HMI is at `http://127.0.0.1:1881`: type it into your
 browser, because the lab refuses links that you click on other websites (also on this page).
+
+### Signing in to the course PLC
+
+The OpenPLC page (`http://127.0.0.1:8080`) asks you to sign in. The lab keeps OpenPLC v3's factory account, as the
+CybICS documentation lists it ([CybICS v1.2.8 documentation](https://github.com/CybICS-lab/CybICS/blob/v1.2.8/doc/README.md)):
+user name `openplc`, password `openplc`. It works only inside this lab, from this computer. A real controller should never
+keep a factory or documented password: changing it is the first step of hardening any PLC. The videos never show
+or speak it; they point here.
+
+This account can stop the PLC and change its program. Use it only as an episode asks, and if the plant no longer
+behaves as expected, run `./lab reset` to go back to the start state.
 
 ## How the lab is contained
 
