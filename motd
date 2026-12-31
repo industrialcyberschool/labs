@@ -1,0 +1,18 @@
+
+  Industrial Cyber School course lab: attacker terminal, 172.18.0.100 on the lab network 172.18.0.0/24
+  The lab network has no router and no route out. Only test systems you own or are allowed to test.
+
+  hwio (plant simulator)    172.18.0.2
+  OpenPLC (the PLC)         172.18.0.3    Modbus 502
+  FUXA (the HMI)            172.18.0.4    web 1881
+  OPC UA gateway            172.18.0.5    4840
+  S7 gateway                172.18.0.6    1102
+  Landing page              172.18.0.20
+  IDS                       172.18.0.21
+  Web proxy                 172.18.0.250  your browser's way in
+  Engineering workstation   172.18.0.10   (full profile only)
+
+  Course tools (read only): /course/tools
+
+  NOTICE: this banner replaces the welcome text of the CybICS attack shell (CybICS v1.2.8, MIT licence,
+  Copyright (c) 2023 mniedermaier). The lab's own list of addresses is compose.yml in your labs folder.

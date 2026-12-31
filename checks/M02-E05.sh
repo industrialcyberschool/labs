@@ -19,7 +19,7 @@ ok=0
 [ "$a1" = openplc ] && echo "Question 1 correct: openplc runs the PLC program." \
   || { echo "Question 1 not quite: look for the container named after the PLC software."; ok=1; }
 [ "$a2" = fuxa ] && echo "Question 2 correct: fuxa is the HMI, which polls the PLC every second." \
-  || { echo "Question 2 not quite: the HMI is the operator's screen, the page you opened for flag 1."; ok=1; }
+  || { echo "Question 2 not quite: the HMI is the operator's screen, the lab page on port 1881 that shows the tanks and the compressor."; ok=1; }
 case "$a3" in none|no|nothing|-|nocontainer) true ;; *) false ;; esac && echo "Question 3 correct: the course lab has no historian. opcua mirrors values, the kind of interface a historian reads." \
   || { echo "Question 3 not quite: a historian stores values over time. Does any lab container do that?"; ok=1; }
 [ "$a4" = engineeringws ] && echo "Question 4 correct: engineeringws, in the engineering and full profiles only." \

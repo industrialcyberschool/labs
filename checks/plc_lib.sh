@@ -1,4 +1,4 @@
-# Shared by ./lab plc-backup and the M03-E08 check (sourced, not run; ./lab check refuses the name).
+# Shared by ./lab plc-backup and the M03-E08 and M05-E03 checks (sourced, not run; ./lab check refuses the name).
 # plc_pull <dest>: copy the program the course PLC runs to <dest>. It also sets PLC_ST_MTIME to the time (seconds since
 # 1970, the PLC container's clock) when that program file was last written, and PLC_NOW to the container's clock at the
 # pull, so that the M03-E08 check compares two times from the same clock (a host or VM clock that drifts cannot matter).
@@ -41,3 +41,9 @@ plc_pull() {
 }
 
 plc_hash() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+
+# plc_running: true if the OpenPLC runtime process runs (the dashboard's "Running"); same test as plc_pull's rule 2.
+plc_running() {
+  local id; id=$(plc_id); [ -n "$id" ] || return 1
+  [ "$(docker exec "$id" sh -c 'ps -eo stat=,args= | awk "\$1 !~ /^Z/ && \$2 == \"./core/openplc\" {n++} END {print n+0}"' 2>/dev/null)" -ge 1 ] 2>/dev/null
+}

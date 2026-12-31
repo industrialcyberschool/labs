@@ -10,19 +10,25 @@ PROJ="${ICS_PROJECT:-ics-lab}"; PRE="${ICS_PREFIX:-172.18.0}"   # tests move the
 sh_id=$(docker ps -q --filter label=com.docker.compose.project="$PROJ" --filter label=com.docker.compose.service=attack-shell | head -n1)
 [ -n "$sh_id" ] || { echo "The attacker container is not running. Run ./lab status, and ./lab reset if needed."; exit 1; }
 tmp=$(mktemp); sampler=""
-trap '[ -n "$sampler" ] && kill $sampler 2>/dev/null; rm -f "$tmp"' EXIT
+# killing docker exec does not stop the sampler inside the container, so it also stops when a stop file appears
+stop="/tmp/m01-e05-$$-$RANDOM.stop"
+stop_sampler() { docker exec "$sh_id" touch "$stop" 2>/dev/null; [ -n "$sampler" ] && kill $sampler 2>/dev/null; wait $sampler 2>/dev/null; sampler=""; }
+trap 'stop_sampler; rm -f "$tmp"' EXIT
 docker exec "$sh_id" python3 -u -c '
-import time
+import os, time
 from pymodbus.client import ModbusTcpClient
 c = ModbusTcpClient("'"$PRE"'.3", port=502); c.connect()
 for _ in range(1200):
-    print(c.read_holding_registers(1124, count=3).registers[2], flush=True); time.sleep(0.5)' > "$tmp" 2>/dev/null &
+    if os.path.exists("'"$stop"'"):
+        os.remove("'"$stop"'"); break
+    print(c.read_holding_registers(1124, count=3).registers[2], flush=True); time.sleep(0.5)
+c.close()' > "$tmp" 2>/dev/null &
 sampler=$!
 echo
 echo "Open the HMI at http://127.0.0.1:${LAB_PORT_HMI:-1881} and find the high-pressure tank (HPT)."
 printf 'What pressure does the HMI show for the high-pressure tank right now? Type the number: '
 read -r ans || ans=""
-sleep 1; kill $sampler 2>/dev/null; wait $sampler 2>/dev/null; sampler=""
+sleep 1; stop_sampler
 ans=$(printf '%s' "$ans" | tr -d ' ' | sed -e 's/[Bb][Aa][Rr]$//' -e 's/,/./')
 case "$ans" in
   ''|*[!0-9.]*|*.*.*|.*) echo "Please type a number, like 72. Run ./lab check M01-E05 again."; exit 1 ;;

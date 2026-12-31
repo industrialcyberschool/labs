@@ -5,6 +5,7 @@
 #   ./lab check              is the lab healthy and contained?
 #   ./lab check <episode>    the lab check of an episode, e.g. ./lab check M01-E05
 #   ./lab plc-backup <file>  copy the program the course PLC runs into <file> and print its SHA-256
+#   ./lab capture <file> [seconds] [filter] [--all]   record what the attacker terminal sees (default 30 s, at most 120)
 #   ./lab reset              back to the start state (removes the lab's saved data)
 #   ./lab down               stop the lab
 # The plant is CybICS (https://github.com/CybICS-lab/CybICS, MIT), pinned by image digest. Its web pages are
@@ -84,11 +85,15 @@ case "$cmd" in
     if [ -n "$ids" ]; then docker stats --no-stream --format '{{.Name}}\t{{.MemUsage}}' $ids; urls "$(running_full)"; else say "The lab is not running. Start it with ./lab up"; fi ;;
   check)
     ep="${2:-}"
+    case "$ep" in *[!A-Za-z0-9-]*) die "unknown episode ID: $ep" ;; esac
+    [ -z "$ep" ] || [ -f "$HERE/checks/$ep.sh" ] || die "no lab check for $ep (episode IDs look like M01-E05)"
+    # file-only checks read files in the labs folder and nothing in the lab, so they run with the lab stopped (M04-E02)
+    if [ -n "$ep" ] && grep -q '^# lab-check: file-only$' "$HERE/checks/$ep.sh"; then
+      ICS_PROJECT="$PROJ" bash "$HERE/checks/$ep.sh" "${@:3}"; exit $?
+    fi
     docker info >/dev/null 2>&1 || die "Docker is not running. Start Docker Desktop (or the Docker service) and try again."
     contained
     [ -z "$ep" ] && exit 0
-    case "$ep" in *[!A-Za-z0-9-]*) die "unknown episode ID: $ep" ;; esac
-    [ -f "$HERE/checks/$ep.sh" ] || die "no lab check for $ep (episode IDs look like M01-E05)"
     ICS_PROJECT="$PROJ" bash "$HERE/checks/$ep.sh" "${@:3}" ;;
   plc-backup)
     out="${2:-}"
@@ -101,6 +106,55 @@ case "$cmd" in
     say "Copied the program the PLC runs to $out."
     say "SHA-256: $(plc_hash "$out")"
     say "Note: OpenPLC's web pages cannot give a program back, so this lab helper copies it out of the PLC container. It trusts the PLC to report honestly." ;;
+  capture)
+    # tcpdump in the attacker terminal (it sees only what that container sees), then a copy into the labs folder.
+    # The default capture filter leaves out the web proxy, so your own browser session is not in the file; --all keeps it.
+    shift; all=0; pos=()
+    for a in "$@"; do [ "$a" = --all ] && all=1 || pos+=("$a"); done
+    out="${pos[0]:-}"
+    [ -n "$out" ] || die "name the capture file, e.g. ./lab capture mine.pcap 30"
+    secs="${pos[1]:-30}"; userf="${pos[*]:2}"
+    [ ! -e "$out" ] || die "$out already exists. Choose a new name (for example mine-2.pcap): a capture is never overwritten."
+    name=$(basename -- "$out")
+    case "$name" in .*|*[!A-Za-z0-9._-]*) die "use a file name with letters, digits, dots, dashes and underscores only, e.g. mine.pcap" ;; esac
+    [ -d "$(dirname -- "$out")" ] || die "the folder for $out does not exist"
+    case "$secs" in ''|*[!0-9]*) die "the time is a whole number of seconds (1 to 120), e.g. ./lab capture mine.pcap 30" ;; esac
+    { [ "$secs" -ge 1 ] && [ "$secs" -le 120 ]; } 2>/dev/null || die "a capture runs for 1 to 120 seconds; you asked for $secs"
+    case "$userf" in *[!A-Za-z0-9\ .:/\(\)!\&\|=\<\>\[\]-]*) die "the capture filter has a character a capture filter does not use: $userf" ;; esac
+    [ "${#userf}" -le 200 ] || die "the capture filter is longer than 200 characters"
+    # brackets must pair up, so a filter of your own cannot close the default filter's bracket and let the proxy in
+    depth=0; i=0
+    while [ $i -lt ${#userf} ]; do
+      case "${userf:$i:1}" in "(") depth=$((depth + 1)) ;; ")") depth=$((depth - 1)); [ $depth -ge 0 ] || break ;; esac
+      i=$((i + 1))
+    done
+    [ $depth = 0 ] || die "the brackets in the capture filter do not pair up: $userf"
+    def="not host $PRE.250"
+    if [ "$all" = 1 ]; then expr="$userf"; else expr="$def${userf:+ and ($userf)}"; fi
+    docker info >/dev/null 2>&1 || die "Docker is not running. Start Docker Desktop (or the Docker service) and try again."
+    contained   # like ./lab check: the lab must pass the containment check first
+    id=$(docker ps -q --filter label=com.docker.compose.project="$PROJ" --filter label=com.docker.compose.service=attack-shell | head -n1)
+    [ -n "$id" ] || die "the attacker container is not running. Run ./lab status, and ./lab reset if needed."
+    # the copy inside the terminal (/root/captures/) is never overwritten either: a clash gets the time appended
+    cname=$(docker exec "$id" sh -c 'mkdir -p /root/captures && n="$1" && { [ ! -e "/root/captures/$n" ] || n="$n.$(date +%s)"; } && echo "$n"' sh "$name") \
+      || die "could not prepare /root/captures in the attacker container"
+    [ "$all" = 1 ] && say "--all: no default filter, so the file holds your own browser session through the proxy. Keep it to yourself, and delete it after use (also the copy in the attacker terminal under /root/captures/)."
+    say "Capturing for $secs s in the attacker terminal${expr:+ with the capture filter: $expr}. Make your traffic there now."
+    # the filter is one argument after --, never passed through a shell; timeout stops tcpdump inside the container
+    # even if this terminal is closed; -Z root keeps tcpdump from dropping to a user that cannot write /root/captures
+    if [ -n "$expr" ]; then
+      docker exec "$id" timeout -s INT "$secs" tcpdump -i eth0 -nn -U -Z root -w "/root/captures/$cname" -- "$expr" >/dev/null 2>&1 || true
+    else
+      docker exec "$id" timeout -s INT "$secs" tcpdump -i eth0 -nn -U -Z root -w "/root/captures/$cname" >/dev/null 2>&1 || true
+    fi
+    docker exec "$id" test -s "/root/captures/$cname" || die "tcpdump wrote no file. If you typed a capture filter, check its spelling (for example: tcp port 502)."
+    n=$(docker exec "$id" sh -c 'tcpdump -r "$1" -nn -q 2>/dev/null | wc -l' sh "/root/captures/$cname" | tr -dc '0-9')
+    tmp="$out.part.$$"
+    docker cp "$id:/root/captures/$cname" "$tmp" >/dev/null 2>&1 || { rm -f "$tmp"; die "could not copy the file out of the attacker container"; }
+    if [ -e "$out" ]; then rm -f "$tmp"; die "$out appeared while capturing; nothing was overwritten. The capture stays in the attacker terminal at /root/captures/$cname."; fi
+    mv "$tmp" "$out"
+    say "Saved ${n:-?} frames to $out (a copy stays in the attacker terminal at /root/captures/$cname)."
+    say "Open it in Wireshark. Captures stay on your computer: do not share a file that holds your own browser session." ;;
   reset)
     full=$(running_full); prof=(); [ "$full" = full ] && prof=(--profile full)
     preflight; write_proxy
@@ -108,5 +162,5 @@ case "$cmd" in
     C ${prof[@]+"${prof[@]}"} up -d --wait --wait-timeout 600
     contained; urls "$full" ;;
   down) C --profile full down ;;
-  *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

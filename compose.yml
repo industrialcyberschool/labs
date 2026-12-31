@@ -24,6 +24,12 @@ services:
       read_only: true
       bind:
         create_host_path: false
+    - type: bind
+      source: ./motd
+      target: /etc/motd
+      read_only: true
+      bind:
+        create_host_path: false
   attack-machine:
     image: mniedermaier1337/cybics-attack-machine@sha256:172de57583c9446c701a9e92f050fb73639328cc03e1fd8e4c557675ca67c57c
     restart: always

@@ -1,0 +1,12 @@
+MOCK CHANGE NOTE (course lab file for M05-E05, not a real change)
+
+Change:       Compressor stop pressure for the high-pressure tank stays at 85 bar
+Plant:        Course lab, gas compressor
+Program:      compressor_control (Structured Text)
+Approved by:  Course plant engineer, after review
+Reference:    SHA-256 of the approved program file
+
+6854c1d2192393347bb4f0b3e7db2fd468875b743d8c65c943db8b971ec00a2d
+
+Only a file with exactly this SHA-256 hash may be loaded into the controller.
+Compare all 64 hexadecimal digits. Do not rely on file names or on a CRC.

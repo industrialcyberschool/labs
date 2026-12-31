@@ -56,9 +56,12 @@ for id in $ids; do
     attack-shell) want="/course/tools=false " ;;
     *) want="" ;;
   esac
+  # the course motd (read only) on top of the tools; a lab started before the motd existed has the tools only
+  [ "$svc" = attack-shell ] && [ "$binds" = "/course/tools=false /etc/motd=false " ] && want="$binds"
+  [ "$svc" = attack-shell ] && [ "$binds" = "/etc/motd=false /course/tools=false " ] && want="$binds"
   [ "$binds" = "$want" ] || bad "$name has bind mounts from this computer other than expected: ${binds:-none}"
   if [ "$svc" = attack-shell ]; then
-    src=$(docker inspect -f '{{range .Mounts}}{{if eq .Type "bind"}}{{.Source}}{{end}}{{end}}' "$id")
+    src=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/course/tools"}}{{.Source}}{{end}}{{end}}' "$id")
     tools="$(cd "$(dirname "$0")/.." && pwd)/tools"
     if [ "$src" != "$tools" ]; then   # another copy of this launcher (e.g. a recording box) started the lab: compare the files
       here=$(cd "$tools" && ls | sort | xargs cat | sha256sum)
@@ -116,6 +119,10 @@ for _ in range(3):
     r = c.read_holding_registers(1124, count=3); v.append((r.registers[0], r.registers[2])); time.sleep(1.5)
 print(" ".join(f"{h}" for g, h in v) if any(g or h for g, h in v) or len(set(v)) > 1 else "")' 2>/dev/null)
 [ -n "$vals" ] && ok "the plant runs (high-pressure tank over 3 s: $vals bar)" || bad "the PLC does not answer inside the lab, or the plant is not running"
+
+# The probes above made the attacker terminal look up the PLC (and fail to find 172.18.0.1). Its neighbour list is a
+# lesson in the networking module, so the check leaves no entries of its own behind (M04 G3 r2, red team M1).
+[ -n "$sh_id" ] && docker exec "$sh_id" ip neigh flush all >/dev/null 2>&1 || true
 
 if [ $fail = 0 ]; then echo "The lab is healthy and contained."; else echo "The lab is NOT contained or not healthy. Run ./lab down, then ./lab up, and see README.md."; fi
 exit $fail

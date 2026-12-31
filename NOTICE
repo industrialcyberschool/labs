@@ -1,6 +1,5 @@
 This lab runs CybICS (https://github.com/CybICS-lab/CybICS), pinned at v1.2.8 by image digest.
-compose.yml is generated from CybICS's own compose file, and practice/cybICS.st is an unchanged copy of CybICS's
-software/OpenPLC/cybICS.st (v1.2.8; its licence is also in practice/cybICS.LICENSE). Both are under this licence:
+compose.yml is generated from CybICS's own compose file, which is under this licence:
 
 MIT License
 
