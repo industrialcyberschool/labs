@@ -89,7 +89,7 @@ Inside the lab, on the network 172.18.0.0/24, as the attacker terminal's welcome
 | FUXA (the HMI) | 172.18.0.4 | web 1881 |
 | OPC UA gateway | 172.18.0.5 | 4840 |
 | S7 gateway | 172.18.0.6 | 1102 |
-| Engineering workstation (full profile only) | 172.18.0.10 | |
+| Engineering workstation (engineering and full profiles) | 172.18.0.10 | |
 | Landing page | 172.18.0.20 | |
 | IDS | 172.18.0.21 | |
 | Attacker terminal | 172.18.0.100 | |
@@ -245,6 +245,7 @@ git checkout <lab tag>   # the tag from the video description; Git then says "de
 
 - The lab's own code (the `lab` launcher, the checks and tools) is under the MIT License ([LICENSE](LICENSE)).
 - The course capture files in `captures/` are under CC BY-SA 4.0.
+- The worksheets in `worksheets/` (Markdown and PDF, for printing) are under CC BY-SA 4.0.
 - The plant is [CybICS](https://github.com/CybICS-lab/CybICS) (MIT licence), pinned at v1.2.8 by image digest.
   `compose.yml` is generated from CybICS's own compose file; its licence is in [NOTICE](NOTICE). The course PLC program
   `practice/cybICS.st` is copied unchanged from CybICS, with its licence in

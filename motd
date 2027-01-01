@@ -10,7 +10,7 @@
   Landing page              172.18.0.20
   IDS                       172.18.0.21
   Web proxy                 172.18.0.250  your browser's way in
-  Engineering workstation   172.18.0.10   (full profile only)
+  Engineering workstation   172.18.0.10   (engineering and full profiles)
 
   Course tools (read only): /course/tools
 
